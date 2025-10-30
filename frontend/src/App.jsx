@@ -1,15 +1,16 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
 import Editor from './Editor';
-import Quill from 'quill'
+import Quill from 'quill';
+import { config } from './config';
 
 const Delta = Quill.import('delta');
-
-const FEEDBACK_URL = 'http://0.0.0.0:8000/submit-draft';
 
 const App = () => {
     const [range, setRange] = useState();
     const [lastChange, setLastChange] = useState();
     const [readOnly, setReadOnly] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState(null);
 
     // Use a ref to access the quill instance directly
     const quillRef = useRef();
@@ -18,14 +19,25 @@ const App = () => {
     const handleTextSubmit = async (text) => {
         console.log('Text submitted from editor:', text);
 
+        // Reset error state
+        setError(null);
+        setIsLoading(true);
+
         try {
-            const response = await fetch(FEEDBACK_URL, {
+            const apiUrl = `${config.apiUrl}${config.endpoints.submitDraft}`;
+            console.log('Calling API:', apiUrl);
+
+            const response = await fetch(apiUrl, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({ text: text }),
             });
+
+            if (!response.ok) {
+                throw new Error(`API error: ${response.status} ${response.statusText}`);
+            }
 
             const result = await response.json();
             console.log('Feedback API response:', result);
@@ -44,40 +56,53 @@ const App = () => {
                         quill.formatText(start, length, 'highlight', true);
                     }
                 });
+
+                console.log(`Applied ${result.length} highlights`);
             }
         } catch (error) {
             console.error('Error calling feedback API:', error);
+            setError(error.message || 'Failed to get feedback. Please try again.');
+        } finally {
+            setIsLoading(false);
         }
     };
 
     return (
-        <div>
+        <div className="app-container">
+            <div className="header">
+                <h1>Haighlighter</h1>
+                <p className="subtitle">
+                    AI-powered writing feedback • Press <kbd>Ctrl+Enter</kbd> to analyze
+                </p>
+            </div>
+
+            {error && (
+                <div className="error-message">
+                    <strong>Error:</strong> {error}
+                </div>
+            )}
+
+            {isLoading && (
+                <div className="loading-message">
+                    Analyzing your text...
+                </div>
+            )}
+
             <Editor
                 ref={quillRef}
-                readOnly={readOnly}
+                readOnly={readOnly || isLoading}
                 onSubmit={handleTextSubmit}
                 defaultValue={new Delta()
                     .insert('Hello')
                     .insert('\n', { header: 1 })
-                    .insert('Some ')
-                    .insert('initial', { bold: true })
-                    .insert(' ')
-                    .insert('highlighted text', { highlight: true })  // This will be highlighted
-                    .insert(' and ')
-                    .insert('content', { underline: true })
+                    .insert('Start writing your text here. Press ')
+                    .insert('Ctrl+Enter', { bold: true })
+                    .insert(' to get AI feedback. Highlighted areas show suggestions for improvement.')
                     .insert('\n')
                 }
                 onSelectionChange={setRange}
                 onTextChange={setLastChange}
             />
-            {/* <div className="state">
-                <div className="state-title">Current Range:</div>
-                {range ? JSON.stringify(range) : 'Empty'}
-            </div>
-            <div className="state">
-                <div className="state-title">Last Change:</div>
-                {lastChange ? JSON.stringify(lastChange.ops) : 'Empty'}
-            </div> */}
         </div>
     );
 };

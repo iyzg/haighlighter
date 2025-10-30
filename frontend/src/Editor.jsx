@@ -1,8 +1,20 @@
+/**
+ * Quill Editor Wrapper Component
+ *
+ * This component wraps the Quill rich text editor and provides:
+ * - Custom highlight blot for AI feedback visualization
+ * - Keyboard shortcuts (Ctrl+Enter to submit)
+ * - Click-to-remove highlights
+ */
+
 import React, { forwardRef, useEffect, useLayoutEffect, useRef } from 'react';
 import Quill from 'quill';
 
 const Inline = Quill.import('blots/inline');
 
+/**
+ * Custom Quill blot for highlighting text with AI feedback
+ */
 class HighlightBlot extends Inline {
     static blotName = 'highlight';
     static tagName = 'span';
@@ -21,7 +33,24 @@ class HighlightBlot extends Inline {
 
 Quill.register(HighlightBlot);
 
-// Editor is an uncontrolled React component
+/**
+ * Editor Component
+ *
+ * Uncontrolled React component wrapping Quill editor.
+ *
+ * Features:
+ * - Rich text editing with Quill
+ * - Custom highlight format for AI feedback
+ * - Ctrl+Enter to submit text for analysis
+ * - Click highlights to remove them
+ *
+ * Props:
+ * - readOnly: Whether editor is read-only
+ * - defaultValue: Initial Quill Delta content
+ * - onTextChange: Callback for text changes
+ * - onSelectionChange: Callback for selection changes
+ * - onSubmit: Callback when user presses Ctrl+Enter
+ */
 const Editor = forwardRef(
     ({ readOnly, defaultValue, onTextChange, onSelectionChange, onSubmit }, ref) => {
         const containerRef = useRef(null);
@@ -46,49 +75,44 @@ const Editor = forwardRef(
                 container.ownerDocument.createElement('div'),
             );
 
-            // Create the Quill instance first
+            // Create the Quill instance
             const quill = new Quill(editorContainer, {
                 theme: 'snow',
-                modules: { toolbar: false }
+                modules: { toolbar: false },
             });
 
             ref.current = quill;
 
-            // Now add the click event listener (quill is in scope)
+            // Click handler: remove highlights when clicked
             editorContainer.addEventListener('click', (e) => {
                 if (e.target.classList.contains('ql-highlight')) {
-                    // Get the position of the clicked highlight
                     const range = quill.getSelection();
                     if (range) {
-                        // Find the bounds of the highlight
                         const [leaf] = quill.getLeaf(range.index);
                         const leafIndex = quill.getIndex(leaf);
                         const leafLength = leaf.text.length;
-
-                        // Remove the highlight format
                         quill.formatText(leafIndex, leafLength, 'highlight', false);
                     }
                 }
             });
 
-
+            // Keyboard handler: Ctrl+Enter to submit
             editorContainer.addEventListener('keydown', (e) => {
                 if (e.ctrlKey && e.key === 'Enter') {
                     e.preventDefault();
-                    console.log('Ctrl+Enter pressed via event listener!');
                     const text = quill.getText();
                     if (onSubmitRef.current) {
                         onSubmitRef.current(text);
-                    } else {
-                        console.log('onSubmitRef.current is not available');
                     }
                 }
             });
 
+            // Set initial content
             if (defaultValueRef.current) {
                 quill.setContents(defaultValueRef.current);
             }
 
+            // Register event listeners
             quill.on(Quill.events.TEXT_CHANGE, (...args) => {
                 onTextChangeRef.current?.(...args);
             });
@@ -97,6 +121,7 @@ const Editor = forwardRef(
                 onSelectionChangeRef.current?.(...args);
             });
 
+            // Cleanup
             return () => {
                 ref.current = null;
                 container.innerHTML = '';
